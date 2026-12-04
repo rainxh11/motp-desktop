@@ -1,0 +1,4 @@
+bin.name = "legacy_backup_probe"
+args = ["hotp"]
+status.code = 0
+fs.sandbox = true

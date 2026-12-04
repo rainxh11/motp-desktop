@@ -1,0 +1,24 @@
+{
+  "schema": "rust-anything-cases/1",
+  "original": {
+    "runtime": "python Python 3.14.6"
+  },
+  "cases": {
+    "encode-empty": {
+      "digest": "31048f47bd299b3fbe5a5ec6f3a699555d28c5e404b2b386a3d746e36b8181f7",
+      "wild": []
+    },
+    "encode-hotp": {
+      "digest": "a7d0f3ec60ad81abf0a7562e6d2632649900ed50d0cdf1c6cc49aef845fc5ff9",
+      "wild": []
+    },
+    "encode-totp": {
+      "digest": "38e30b7edaffff69ee9e31c20f2bdd0b5116d76a8d827753cca84b4593a96650",
+      "wild": []
+    },
+    "encode-unicode": {
+      "digest": "f08d1bc4f888d99f00269c1d8d05cbf1dca64cfc598980df9b30fdfd3577a7ce",
+      "wild": []
+    }
+  }
+}

@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: mOTP release feed fixture
+  version: 1.0.0
+paths:
+  /latest.json:
+    get:
+      responses:
+        '200':
+          description: New release
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+              example:
+                version: 0.10.0
+                release_url: https://releases.example.test/motp/0.10.0
+  /current.json:
+    get:
+      responses:
+        '200':
+          description: Installed release
+          content:
+            application/json:
+              example:
+                version: 0.1.0
+                release_url: https://releases.example.test/motp/0.1.0
+  /invalid.json:
+    get:
+      responses:
+        '200':
+          description: Invalid release version
+          content:
+            application/json:
+              example:
+                version: yesterday
+                release_url: https://releases.example.test/motp
+  /unavailable.json:
+    get:
+      responses:
+        '503':
+          description: Feed unavailable
+  /redirect.json:
+    get:
+      responses:
+        '302':
+          description: Redirect to a different release endpoint
+          headers:
+            Location:
+              schema:
+                type: string
+              example: /releases/latest.json
+components:
+  schemas:
+    Release:
+      type: object
+      required: [version, release_url]
+      properties:
+        version:
+          type: string
+          description: Semantic version of the release
+        release_url:
+          type: string
+          format: uri
+          description: HTTPS release page

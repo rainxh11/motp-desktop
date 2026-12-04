@@ -1,0 +1,13 @@
+{
+  "totp": [
+    {"id":0,"index":0,"appear":0,"mode":"totp","issuer":"Example","account":"alice@example.test","secret":"GEZDGNBVGY3TQOJQ","algorithm":"SHA1","period":30,"count":0,"digits":6,"icon":"icon.png"}
+  ],
+  "hotp": [
+    {"id":0,"index":0,"appear":0,"mode":"hotp","issuer":"Example","account":"counter","secret":"GEZDGNBVGY3TQOJQ","algorithm":"SHA256","period":30,"count":2147483647,"digits":8,"icon":"icon.png"}
+  ],
+  "unicode": [
+    {"id":0,"index":0,"appear":0,"mode":"totp","issuer":"Café 🔐","account":"مثال","secret":"GEZDGNBVGY3TQOJQ","algorithm":"SHA512","period":60,"count":0,"digits":8,"icon":"icon.png"},
+    {"id":1,"index":1,"appear":0,"mode":"hotp","issuer":"","account":"notes + &","secret":"GEZDGNBVGY3TQOJQ","algorithm":"SHA1","period":30,"count":7,"digits":6,"icon":"icon.png"}
+  ],
+  "empty": []
+}

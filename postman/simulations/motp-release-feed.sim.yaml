@@ -1,0 +1,6 @@
+simulation: motp-release-feed
+routing: path
+mocks:
+  - name: release-feed
+    routeKey: releases
+    path: postman/mocks/release-feed

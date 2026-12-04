@@ -1,0 +1,23 @@
+purpose:
+  stands_in_for: An HTTPS release feed run by an mOTP distributor
+  unblocks: Verification of mOTP's release metadata handling
+assumptions:
+  - id: release-client-response-handling
+    status: supported
+    claim: The client detects a newer release and surfaces invalid metadata and HTTP errors in the local fixture.
+    reason: The application uses the same HTTP client configuration and metadata code in the fixture test.
+    verification: The HTTPS test requested all five fixture routes and handled HTTP 302 without following its Location.
+    source: rust/app/src/updates.rs
+    updated_at: "2026-12-04"
+  - id: public-release-feed
+    status: unknown
+    claim: A distributor supplies a publicly trusted HTTPS endpoint serving the documented JSON response.
+    reason: The current package has no configured distributor feed.
+    verification: The simulation tests application behavior against local fixtures.
+    source: postman/specs/release-feed.yaml
+    updated_at: "2026-12-04"
+fingerprints:
+  - id: local-release-simulation
+    date: "2026-12-04"
+    commit: null
+    cli: "1.76.0"

@@ -1,0 +1,4 @@
+bin.name = "otp_probe"
+args = ["totp", "256", "6", "15", "2000000000"]
+status.code = 0
+fs.sandbox = true

@@ -1,0 +1,4 @@
+{"name":"encode-totp","args":["totp"]}
+{"name":"encode-hotp","args":["hotp"]}
+{"name":"encode-unicode","args":["unicode"]}
+{"name":"encode-empty","args":["empty"]}

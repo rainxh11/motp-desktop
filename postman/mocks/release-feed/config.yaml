@@ -1,0 +1,10 @@
+version: 1
+id: 71b258ea-ebb3-49a4-9d78-50a850472892
+name: mOTP release feed fixture
+slug: motp-release-feed-fixture
+protocol: http
+port: 4500
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

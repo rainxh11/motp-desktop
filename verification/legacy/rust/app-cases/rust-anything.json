@@ -1,0 +1,15 @@
+{
+  "schema": "rust-anything/app-cases@1",
+  "name": "legacy_backup_probe",
+  "run": [
+    "python",
+    "reference.py"
+  ],
+  "timeout_secs": 30,
+  "recorded": [
+    "encode-totp",
+    "encode-hotp",
+    "encode-unicode",
+    "encode-empty"
+  ]
+}

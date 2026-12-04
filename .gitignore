@@ -1,0 +1,11 @@
+/.analysis/
+/dist/
+/releases/
+**/__pycache__/
+**/target/
+/verification/**/app-cases/replay-report.md
+/verification/**/app-cases/replay-report.json
+verification/**/app-cases/replay-report.md
+verification/**/app-cases/replay-report.json
+/old_app/
+old_app/
