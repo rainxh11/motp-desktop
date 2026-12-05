@@ -47,6 +47,7 @@ enum Page {
 enum BackupMode {
     Save,
     Restore,
+    TwoFas,
 }
 
 #[derive(Clone, Copy)]
@@ -56,6 +57,7 @@ enum FileAction {
     Restore,
     Backup,
     LegacyBackup,
+    TwoFasBackup { encrypted: bool },
 }
 
 #[cfg(windows)]
@@ -488,6 +490,7 @@ impl Motp {
         self.update_result = None;
         let hint = match page {
             Page::Manual => "otpauth://…",
+            Page::Backup(BackupMode::TwoFas) => "2FAS backup password",
             Page::Backup(_) => "Backup passphrase",
             Page::Passphrase => "New vault passphrase",
             Page::Updates => "https://…/latest.json",
@@ -700,6 +703,12 @@ impl Motp {
         )?;
         if let Some(id) = editor.id {
             account.id = id;
+            if let Some(previous) = self.account(id)
+                && previous.issuer == account.issuer
+                && previous.name == account.name
+            {
+                account.display_name = previous.display_name.clone();
+            }
         }
         account.icon = editor.icon.clone();
         Ok(account)
@@ -1098,13 +1107,24 @@ impl Motp {
 
     fn choose_file(&mut self, action: FileAction, window: &mut Window, cx: &mut Context<Self>) {
         let password = match action {
-            FileAction::Qr | FileAction::AccountIcon(_) => Zeroizing::new(String::new()),
+            FileAction::Qr
+            | FileAction::AccountIcon(_)
+            | FileAction::TwoFasBackup { encrypted: false } => Zeroizing::new(String::new()),
             _ => Zeroizing::new(self.entry.read(cx).value().to_string()),
         };
         if matches!(action, FileAction::Backup)
             && let Err(error) = vault::validate_passphrase(&password)
         {
             self.report(Err(error));
+            cx.notify();
+            return;
+        }
+        if matches!(action, FileAction::TwoFasBackup { encrypted: true })
+            && password.trim().is_empty()
+        {
+            self.report(Err(anyhow!(
+                "Enter a password for the encrypted 2FAS export."
+            )));
             cx.notify();
             return;
         }
@@ -1119,6 +1139,9 @@ impl Motp {
             }
             FileAction::LegacyBackup => {
                 Some(cx.prompt_for_new_path(&directory, Some("OTPKEY-backup.pem")))
+            }
+            FileAction::TwoFasBackup { .. } => {
+                Some(cx.prompt_for_new_path(&directory, Some("mOTP-backup.2fas")))
             }
             _ => None,
         };
@@ -1170,7 +1193,7 @@ impl Motp {
                                 &data.context("The vault is locked.")?,
                                 &password,
                             )?;
-                            Ok(FileResult::Backup)
+                            Ok(FileResult::Backup("Encrypted backup saved."))
                         }
                         FileAction::LegacyBackup => {
                             vault::export_legacy_backup(
@@ -1178,7 +1201,19 @@ impl Motp {
                                 &data.context("The vault is locked.")?,
                                 &password,
                             )?;
-                            Ok(FileResult::Backup)
+                            Ok(FileResult::Backup("Encrypted backup saved."))
+                        }
+                        FileAction::TwoFasBackup { encrypted } => {
+                            vault::export_twofas_backup(
+                                &path,
+                                &data.context("The vault is locked.")?,
+                                encrypted.then_some(password.as_str()),
+                            )?;
+                            Ok(FileResult::Backup(if encrypted {
+                                "Encrypted 2FAS backup saved."
+                            } else {
+                                "Unencrypted 2FAS backup saved."
+                            }))
                         }
                     }
                 })
@@ -1211,9 +1246,9 @@ impl Motp {
                         }
                         app.report(result.map(|_| "Backup restored. Existing accounts were kept."));
                     }
-                    Ok(FileResult::Backup) => {
+                    Ok(FileResult::Backup(message)) => {
                         app.go(Page::Settings, window, cx);
-                        app.report(Ok("Encrypted backup saved."));
+                        app.report(Ok(message));
                     }
                     Err(error) => app.report(Err(error)),
                 }
@@ -1257,7 +1292,7 @@ enum FileResult {
     Qr(Account),
     AccountIcon(EntityId, IssuerImage),
     Restore(vault::RestoredBackup),
-    Backup,
+    Backup(&'static str),
 }
 
 #[cfg(windows)]

@@ -1,6 +1,6 @@
 [package]
 name = "motp"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Offline TOTP and HOTP authenticator for Windows"
 license = "MIT"
@@ -10,6 +10,7 @@ visual-verification = ["gpui-kit/test-support"]
 
 [dependencies]
 aes = { version = "0.8", features = ["zeroize"] }
+aes-gcm = { version = "0.10", features = ["zeroize"] }
 anyhow = "1"
 argon2 = "0.5"
 cbc = { version = "0.1", features = ["zeroize"] }
@@ -19,6 +20,7 @@ gpui-kit = { version = "=0.11.0", default-features = false, features = ["assets"
 hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp", "gif"] }
 md-5 = "0.10"
+pbkdf2 = "0.12"
 percent-encoding = "2"
 qrcode = { version = "0.14", default-features = false }
 rqrr = "0.10"

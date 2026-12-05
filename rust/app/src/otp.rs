@@ -58,6 +58,8 @@ pub struct Account {
     pub id: Uuid,
     pub issuer: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
     #[zeroize(skip)]
     pub algorithm: Algorithm,
     #[zeroize(skip)]
@@ -95,6 +97,7 @@ impl Account {
             id: Uuid::new_v4(),
             issuer: issuer.trim().to_owned(),
             name: name.trim().to_owned(),
+            display_name: None,
             algorithm,
             digits,
             mode,
@@ -106,15 +109,15 @@ impl Account {
     }
 
     pub fn validate(&self) -> Result<()> {
+        let valid_label = |text: &str| text.len() <= 512 && !text.chars().any(char::is_control);
         ensure!(
             !self.name.is_empty()
-                && self.name.len() <= 512
-                && self.issuer.len() <= 512
-                && !self
-                    .name
-                    .chars()
-                    .chain(self.issuer.chars())
-                    .any(char::is_control),
+                && valid_label(&self.name)
+                && valid_label(&self.issuer)
+                && self
+                    .display_name
+                    .as_deref()
+                    .is_none_or(|name| !name.is_empty() && valid_label(name)),
             "Enter an account name and use up to 512 bytes per label."
         );
         ensure!(
@@ -129,6 +132,16 @@ impl Account {
             );
         }
         Ok(())
+    }
+
+    pub fn title(&self) -> &str {
+        self.display_name.as_deref().unwrap_or_else(|| {
+            if self.issuer.is_empty() {
+                &self.name
+            } else {
+                &self.issuer
+            }
+        })
     }
 
     pub fn matches_legacy_record(&self, other: &Self) -> bool {

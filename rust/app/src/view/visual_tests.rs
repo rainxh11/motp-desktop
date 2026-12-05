@@ -134,6 +134,8 @@ fn renders_both_themes() {
                                 (Page::Settings, "settings"),
                                 (Page::Manual, "setup"),
                                 (Page::Backup(BackupMode::Save), "backup"),
+                                (Page::Backup(BackupMode::Restore), "restore"),
+                                (Page::Backup(BackupMode::TwoFas), "export-2fas"),
                             ] {
                                 cx.update(|cx| set_page(handle, &app, appearance, page, cx))?;
                                 cx.background_executor()

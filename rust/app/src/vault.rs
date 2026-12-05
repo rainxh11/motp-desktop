@@ -5,7 +5,7 @@ use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
     aead::{Aead, OsRng, Payload, rand_core::RngCore},
 };
-use motp::legacy_backup;
+use motp::{legacy_backup, twofas_backup};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -341,14 +341,18 @@ pub fn export_legacy_backup(path: &Path, data: &Data, passphrase: &str) -> Resul
     )
 }
 
+pub fn export_twofas_backup(path: &Path, data: &Data, password: Option<&str>) -> Result<()> {
+    atomic_write(path, &twofas_backup::encode(&data.accounts, password)?)
+}
+
 pub struct RestoredBackup {
     accounts: Vec<Account>,
-    legacy: bool,
+    match_records: bool,
 }
 
 impl RestoredBackup {
     pub fn merge_into(self, data: &mut Data) {
-        let mut matched = if self.legacy {
+        let mut matched = if self.match_records {
             vec![false; data.accounts.len()]
         } else {
             Vec::new()
@@ -369,11 +373,27 @@ impl RestoredBackup {
 }
 
 pub fn import_backup(path: &Path, passphrase: &str) -> Result<RestoredBackup> {
-    let bytes = read_bounded(path)?;
+    let bytes = Zeroizing::new(read_bounded(path)?);
     if legacy_backup::recognizes(&bytes) {
         return Ok(RestoredBackup {
             accounts: legacy_backup::decode(&bytes, passphrase)?,
-            legacy: true,
+            match_records: true,
+        });
+    }
+    let json_start = bytes
+        .strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(&bytes)
+        .iter()
+        .find(|byte| !byte.is_ascii_whitespace());
+    if !bytes.starts_with(BACKUP_HEADER)
+        && (json_start == Some(&b'{')
+            || path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("2fas")))
+    {
+        return Ok(RestoredBackup {
+            accounts: twofas_backup::decode(&bytes, passphrase)?,
+            match_records: true,
         });
     }
     let plaintext = decrypt(BACKUP_HEADER, &bytes, passphrase)?;
@@ -383,7 +403,7 @@ pub fn import_backup(path: &Path, passphrase: &str) -> Result<RestoredBackup> {
     }
     Ok(RestoredBackup {
         accounts,
-        legacy: false,
+        match_records: false,
     })
 }
 
@@ -603,6 +623,111 @@ mod tests {
             assert_eq!(destination.accounts.len(), 2);
             assert!(destination.accounts[0].mode == Mode::Hotp { counter: 4 });
             assert!(destination.accounts[1].mode == Mode::Hotp { counter: 8 });
+        }
+    }
+
+    #[test]
+    fn twofas_files_round_trip_and_preserve_existing_accounts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut source = data();
+        source.accounts[0].display_name = Some("Work account".into());
+        source.accounts.push(
+            Account::new(
+                "Example",
+                "Time based",
+                "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+                Algorithm::Sha256,
+                8,
+                Mode::Totp { period: 45 },
+            )
+            .unwrap(),
+        );
+        for password in [None, Some("short")] {
+            // Restore also detects a 2FAS file by its contents if renamed.
+            let file = dir.path().join("backup.json");
+            export_twofas_backup(&file, &source, password).unwrap();
+            let mut destination = data();
+            destination.accounts[0].mode = Mode::Hotp { counter: 19 };
+
+            if password.is_some() {
+                assert!(import_backup(&file, "").is_err());
+                assert!(import_backup(&file, "wrong").is_err());
+            }
+            let restored = import_backup(&file, password.unwrap_or_default()).unwrap();
+            for (expected, actual) in source.accounts.iter().zip(&restored.accounts) {
+                assert!(expected.matches_legacy_record(actual));
+                assert!(expected.mode == actual.mode);
+                assert_eq!(expected.title(), actual.title());
+            }
+            assert_eq!(restored.accounts.len(), source.accounts.len());
+            restored.merge_into(&mut destination);
+            import_backup(&file, password.unwrap_or_default())
+                .unwrap()
+                .merge_into(&mut destination);
+            assert_eq!(destination.accounts.len(), 2);
+            assert!(destination.accounts[0].mode == Mode::Hotp { counter: 19 });
+            if let Some(password) = password {
+                let mut contents: serde_json::Value =
+                    serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+                assert_eq!(contents["services"].as_array().unwrap().len(), 0);
+                let mut payload = contents["servicesEncrypted"].as_str().unwrap().to_owned();
+                let replacement = if payload.starts_with('A') { "B" } else { "A" };
+                payload.replace_range(..1, replacement);
+                contents["servicesEncrypted"] = payload.into();
+                fs::write(&file, serde_json::to_vec(&contents).unwrap()).unwrap();
+                assert!(import_backup(&file, password).is_err());
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the private 2fas-backup samples and MOTP_TWO_FAS_FIXTURE_PASSWORD"]
+    fn twofas_android_samples_round_trip() {
+        let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../2fas-backup");
+        let password = Zeroizing::new(std::env::var("MOTP_TWO_FAS_FIXTURE_PASSWORD").unwrap());
+        let (mut plain, mut encrypted) = (None, None);
+        for entry in fs::read_dir(fixture_dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("2fas"))
+            {
+                if let Ok(backup) = import_backup(&path, "") {
+                    assert!(plain.replace(backup).is_none());
+                } else {
+                    assert!(import_backup(&path, "incorrect test password").is_err());
+                    let backup = import_backup(&path, &password).unwrap();
+                    assert!(encrypted.replace(backup).is_none());
+                }
+            }
+        }
+        let plain = plain.unwrap();
+        let encrypted = encrypted.unwrap();
+        let compare = |expected: &[Account], actual: &[Account]| {
+            assert_eq!(expected.len(), 17);
+            assert_eq!(expected.len(), actual.len());
+            for (expected, actual) in expected.iter().zip(actual) {
+                assert!(expected.matches_legacy_record(actual));
+                assert!(expected.mode == actual.mode);
+                assert!(expected.title() == actual.title());
+                assert!(expected.code_at(1_800_000_000) == actual.code_at(1_800_000_000));
+            }
+        };
+        compare(&plain.accounts, &encrypted.accounts);
+        let mut source = Data::default();
+        plain.merge_into(&mut source);
+        encrypted.merge_into(&mut source);
+        assert_eq!(source.accounts.len(), 17);
+        let dir = tempfile::tempdir().unwrap();
+        let exported_plain = dir.path().join("plain.2fas");
+        let exported_encrypted = dir.path().join("protected.2fas");
+        for (path, password) in [
+            (&exported_plain, None),
+            (&exported_encrypted, Some(password.as_str())),
+        ] {
+            export_twofas_backup(path, &source, password).unwrap();
+            let restored = import_backup(path, password.unwrap_or_default()).unwrap();
+            compare(&source.accounts, &restored.accounts);
         }
     }
 

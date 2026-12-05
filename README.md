@@ -36,8 +36,15 @@ The window opens centered on the primary screen and remembers its last height. D
 - **Generate and copy codes.** Select the displayed OTP to copy it. With **Mask OTP codes** enabled, select once to reveal the code and again to copy it. Use the circular arrow to advance an HOTP counter. mOTP supports SHA-1, SHA-256, and SHA-512 with six- or eight-digit codes.
 - **Add accounts.** Enter a Base32 setup key, paste an `otpauth://` link, or open a QR image. To scan a QR code on screen, select the QR icon on the **Add** page, position the frame, then choose **Scan QR code**. Review the result and select **Add account**.
 - **Organize accounts.** Use the controls on each account to edit, remove, or export it. The ordered-list control opens search and reordering. **Change icon** supports built-in symbols, initials, and local PNG or JPEG files.
-- **Back up or migrate.** Use **Settings → Backup** to create an encrypted `.motp` file or export a Certchip PEM. **Settings → Restore** accepts both formats, adds missing accounts, and keeps existing HOTP counters. Use the account export control to transfer an individual account by QR code or setup link.
+- **Back up or migrate.** Use **Settings → Backup** to create an encrypted `.motp` file or export a Certchip PEM. Restore adds missing accounts and preserves existing HOTP counters. Use the account export control to transfer an individual account by QR code or setup link.
 - **Hide to the tray automatically.** **Settings → Auto-hide** hides mOTP after 100 seconds of inactivity or half a second after copying a code. It also locks a vault protected by a passphrase.
+
+## Move accounts between mOTP and 2FAS
+
+- **Import a `.2fas` backup.** Open **Settings → Restore**, enter the backup password if the file has one, then choose the file.
+- **Export a `.2fas` backup.** Open **Settings → Backup → Export to 2FAS**, then choose **Save with password** or **Save without password**. A backup without a password stores setup keys in plaintext.
+
+The 2FAS format transfers TOTP and HOTP accounts with their order, labels, and code settings. mOTP supports six- and eight-digit codes using SHA-1, SHA-256, or SHA-512. Groups, custom icons, and Steam tokens do not transfer.
 
 ## Vault and updates
 

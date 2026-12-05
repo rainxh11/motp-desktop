@@ -298,6 +298,7 @@ impl Motp {
             Page::WindowsAccount => ("Windows account", Page::Settings),
             Page::Backup(BackupMode::Save) => ("Backup", Page::Settings),
             Page::Backup(BackupMode::Restore) => ("Restore", Page::Settings),
+            Page::Backup(BackupMode::TwoFas) => ("Export to 2FAS", Page::Backup(BackupMode::Save)),
             Page::Updates => ("Updates", Page::Settings),
             Page::Help => ("Help", Page::Settings),
             Page::Accounts => unreachable!(),
@@ -458,6 +459,10 @@ impl Motp {
             .filter(|account| {
                 account.issuer.to_lowercase().contains(&query)
                     || account.name.to_lowercase().contains(&query)
+                    || account
+                        .display_name
+                        .as_ref()
+                        .is_some_and(|name| name.to_lowercase().contains(&query))
             })
             .peekable();
         let page = page.when(self.manage_accounts, |page| {
@@ -477,11 +482,7 @@ impl Motp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let id = account.id;
-        let title = if account.issuer.is_empty() {
-            &account.name
-        } else {
-            &account.issuer
-        };
+        let title = account.title();
         let seconds = unix_seconds();
         let timing = match account.mode {
             Mode::Totp { period } => code::countdown(
@@ -533,16 +534,21 @@ impl Motp {
                                     .truncate()
                                     .text_size(px(17.))
                                     .font_weight(FontWeight::BOLD)
-                                    .child(title.clone()),
+                                    .child(title.to_owned()),
                             )
-                            .when(!account.issuer.is_empty(), |identity| {
-                                identity.child(
-                                    div()
-                                        .truncate()
-                                        .text_color(palette.muted)
-                                        .child(account.name.clone()),
-                                )
-                            }),
+                            .when(
+                                title != account.name
+                                    || (!account.issuer.is_empty()
+                                        && account.display_name.is_none()),
+                                |identity| {
+                                    identity.child(
+                                        div()
+                                            .truncate()
+                                            .text_color(palette.muted)
+                                            .child(account.name.clone()),
+                                    )
+                                },
+                            ),
                     )
                     .child(timing),
             )
@@ -1039,11 +1045,9 @@ impl Motp {
                     .border_t_2()
                     .border_color(palette.ink)
                     .child(
-                        ui::label(
-                            "Save an encrypted backup or restore accounts from a backup file.",
-                        )
-                        .text_center()
-                        .text_color(palette.muted),
+                        ui::label("Back up or restore your accounts.")
+                            .text_center()
+                            .text_color(palette.muted),
                     )
                     .child(
                         row()
@@ -1339,6 +1343,45 @@ impl Motp {
     }
 
     fn backup(&self, mode: BackupMode, palette: Palette, cx: &mut Context<Self>) -> Div {
+        if mode == BackupMode::TwoFas {
+            return column().child(
+                panel(palette)
+                    .child(field("2FAS backup password", &self.entry, palette))
+                    .child(
+                        row()
+                            .gap_2()
+                            .flex_wrap()
+                            .child(
+                                ui::primary(palette, "save-encrypted-2fas", "Save with password")
+                                    .disabled(self.busy)
+                                    .on_click(cx.listener(|app, _, window, cx| {
+                                        app.choose_file(
+                                            FileAction::TwoFasBackup { encrypted: true },
+                                            window,
+                                            cx,
+                                        )
+                                    })),
+                            )
+                            .child(
+                                ui::normal(palette, "save-plain-2fas", "Save without password")
+                                    .disabled(self.busy)
+                                    .on_click(cx.listener(|app, _, window, cx| {
+                                        app.choose_file(
+                                            FileAction::TwoFasBackup { encrypted: false },
+                                            window,
+                                            cx,
+                                        )
+                                    })),
+                            ),
+                    )
+                    .child(
+                        ui::label(
+                            "A backup without a password stores your setup keys in plaintext.",
+                        )
+                        .text_color(palette.muted),
+                    ),
+            );
+        }
         let save = mode == BackupMode::Save;
         let (label, action, description) = if save {
             (
@@ -1350,7 +1393,7 @@ impl Motp {
             (
                 "Choose backup file",
                 FileAction::Restore,
-                "Enter the passphrase for your mOTP or Certchip backup.",
+                "Choose an mOTP, Certchip PEM, or 2FAS backup. Leave the passphrase blank for a 2FAS backup without a password.",
             )
         };
         column().child(
@@ -1369,13 +1412,27 @@ impl Motp {
                                 })),
                         )
                         .when(save, |actions| {
-                            actions.child(
-                                ui::normal(palette, "save-certchip-backup", "Export Certchip PEM")
+                            actions
+                                .child(
+                                    ui::normal(
+                                        palette,
+                                        "save-certchip-backup",
+                                        "Export Certchip PEM",
+                                    )
                                     .disabled(self.busy)
-                                    .on_click(cx.listener(|app, _, window, cx| {
-                                        app.choose_file(FileAction::LegacyBackup, window, cx)
-                                    })),
-                            )
+                                    .on_click(cx.listener(
+                                        |app, _, window, cx| {
+                                            app.choose_file(FileAction::LegacyBackup, window, cx)
+                                        },
+                                    )),
+                                )
+                                .child(
+                                    ui::normal(palette, "open-2fas-export", "Export to 2FAS")
+                                        .disabled(self.busy)
+                                        .on_click(cx.listener(|app, _, window, cx| {
+                                            app.go(Page::Backup(BackupMode::TwoFas), window, cx)
+                                        })),
+                                )
                         }),
                 ),
         )
